@@ -4,3 +4,4 @@ __pycache__/
 credentials.py
 secrets.py
 config_local.py
+.env
