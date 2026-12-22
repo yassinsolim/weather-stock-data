@@ -1,46 +1,37 @@
-# IMPORTANT: Replace placeholders with your actual credentials.
-# Do NOT commit real values to git.
-import urequests
-import time
-import network
-import json
+from net import get_json
 
-ssid = '(YOUR NETWORK)' # Replace (YOUR NETWORK) with your local wifi
-Password = '(YOUR PASSWORD)' # Replace (YOUR PASSWORD) with your local wifi's password
+ALPHANUMERIC = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
-def connect():
-    # Connect to WLAN
-    # Connect function from https://projects.raspberrypi.org/en/projects/get-started-pico-w/2
-    wlan = network.WLAN(network.STA_IF)
-    wlan.active(True)
-    wlan.connect(ssid, Password)
 
-    while wlan.isconnected() == False:
-        print('Waiting for connection...')
-        time.sleep(1)
-try:
-    connect()
-except KeyboardInterrupt:
-    machine.reset()
-print("Connected.")
+def stock_url(ticker, token):
+    ticker = ticker.strip().upper()
+    if not ticker or any(char not in ALPHANUMERIC + "-." for char in ticker):
+        raise ValueError("STOCK_TICKER is not a valid ticker")
+    # Also catches leftover placeholders and stray spaces.
+    if not token or any(char not in ALPHANUMERIC for char in token.upper()):
+        raise ValueError("TIINGO_TOKEN is missing or invalid")
+    return "https://api.tiingo.com/tiingo/daily/{}/prices?token={}".format(ticker, token)
+
+
+def parse_prices(prices):
+    # Returns None when the reply has no usable price record.
+    try:
+        record = prices[0]
+        open_price = record["adjOpen"]
+        percent = (record["adjClose"] - open_price) / open_price * 100
+        data = "Close: {:.2f} Open: {:.2f} High: {:.2f} Low: {:.2f}".format(
+            record["close"], record["open"], record["high"], record["low"])
+    except (IndexError, KeyError, TypeError, ValueError, ZeroDivisionError):
+        return None
+    return {"percent": percent, "data": data}
+
 
 def get_stock_change(url):
-    try:
-        response = urequests.get(url)
-        if response.status_code == 200:
-            data = response.json()
-            if data and len(data) > 0:
-                last_record = data[0]
-                stock_data = f"Close: {last_record['close']} Open: {last_record['open']} High: {last_record['high']} Low: {last_record['low']}"
-                open_price = last_record.get('adjOpen', 0)
-                close_price = last_record.get('adjClose', 0)
-                percentage_change = ((close_price - open_price) / open_price) * 100
-                return {"percent": percentage_change, "data": stock_data}
-            else:
-                print("No data available.")
-        else:
-            print("Failed to fetch data, status code:", response.status_code)
-    except Exception as e:
-        print("An error occurred:", str(e))
-    print(stock_data)
-    return 0.0  # Return 0.0 if there's an error or no data
+    # Returns {"percent": float, "data": str}, or None if the data is unavailable.
+    prices = get_json(url, "Stock")
+    if prices is None:
+        return None
+    stock = parse_prices(prices)
+    if stock is None:
+        print("Stock reply has no usable price data")
+    return stock
